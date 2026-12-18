@@ -1,0 +1,6 @@
+{
+  "name": "آوا",
+  "description": "مجموعه صداهای آرامش‌بخش طبیعت و نویز سفید با ترکیب‌ساز حرفه‌ای و تایمر خواب",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

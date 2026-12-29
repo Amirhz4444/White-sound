@@ -357,10 +357,19 @@ fun MixerScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                val detailText = when (sound.id) {
+                                    SoundId.YOGA_MUSIC -> {
+                                        val trackName = com.example.data.YogaMusicCatalog.byId[uiState.selectedYogaTrackId]?.title
+                                        if (trackName != null) "${(volume * 100).roundToInt().toPersianDigits()}٪ • $trackName"
+                                        else "${(volume * 100).roundToInt().toPersianDigits()}٪"
+                                    }
+                                    else -> "${(volume * 100).roundToInt().toPersianDigits()}٪"
+                                }
                                 Text(
-                                    text = "${(volume * 100).roundToInt().toPersianDigits()}٪",
+                                    text = detailText,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = sound.accent
+                                    color = sound.accent,
+                                    maxLines = 1
                                 )
                             }
                             IconButton(

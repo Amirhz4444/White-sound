@@ -22,10 +22,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forest
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Forest
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -58,7 +62,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.MainViewModel
 import com.example.ui.components.FloatingMiniPlayer
+import com.example.ui.screens.MeditationScreen
 import com.example.ui.screens.MixerScreen
+import com.example.ui.screens.NatureSerenityScreen
 import com.example.ui.screens.SoundsScreen
 import com.example.ui.screens.TimerScreen
 import com.example.ui.theme.AvaTheme
@@ -70,6 +76,8 @@ private enum class AppTab(
     val tag: String
 ) {
     SOUNDS(R.string.nav_sounds, Icons.Rounded.GraphicEq, Icons.Outlined.GraphicEq, "nav_sounds"),
+    NATURE(R.string.category_nature, Icons.Rounded.Forest, Icons.Outlined.Forest, "nav_nature"),
+    MEDITATION(R.string.nav_meditation, Icons.Rounded.SelfImprovement, Icons.Outlined.SelfImprovement, "nav_meditation"),
     MIXER(R.string.nav_mixer, Icons.Rounded.Tune, Icons.Outlined.Tune, "nav_mixer"),
     TIMER(R.string.nav_timer, Icons.Rounded.Timer, Icons.Outlined.Timer, "nav_timer")
 }
@@ -267,11 +275,41 @@ private fun TabContent(
                 uiState = uiState,
                 bottomPadding = bottomListPad,
                 onSelectCategory = viewModel::selectCategory,
+                onSelectYogaMood = viewModel::selectYogaMood,
+                onYogaSearchChange = viewModel::updateYogaSearchQuery,
+                onSelectYogaTrack = viewModel::selectYogaTrack,
+                onRandomYogaTrack = viewModel::selectRandomYogaTrack,
                 onToggleSound = viewModel::toggleSound,
                 onVolumeChange = viewModel::setSoundVolume,
                 onToggleFavorite = viewModel::toggleFavorite,
                 onApplyPreset = viewModel::applyPreset,
                 onTogglePlayPause = viewModel::togglePlayPause
+            )
+
+            AppTab.NATURE -> NatureSerenityScreen(
+                uiState = uiState,
+                bottomPadding = bottomListPad,
+                onToggleTrack = viewModel::toggleNatureTrack,
+                onSeekTrack = viewModel::seekNatureTrack,
+                onVolumeChange = viewModel::setNatureVolume,
+                onDownloadTrack = viewModel::downloadNatureTrack,
+                onCancelDownload = viewModel::cancelNatureDownload,
+                onDeleteTrack = viewModel::deleteNatureTrackFile,
+                onDismissError = viewModel::dismissNatureError
+            )
+
+            AppTab.MEDITATION -> MeditationScreen(
+                uiState = uiState,
+                bottomPadding = bottomListPad,
+                onSelectFilter = viewModel::selectMeditationFilter,
+                onSearchChange = viewModel::updateMeditationSearchQuery,
+                onToggleTrack = viewModel::toggleNatureTrack,
+                onSeekTrack = viewModel::seekNatureTrack,
+                onVolumeChange = viewModel::setNatureVolume,
+                onDownloadTrack = viewModel::downloadNatureTrack,
+                onCancelDownload = viewModel::cancelNatureDownload,
+                onDeleteTrack = viewModel::deleteNatureTrackFile,
+                onDismissError = viewModel::dismissNatureError
             )
 
             AppTab.MIXER -> MixerScreen(

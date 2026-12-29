@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -10,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
@@ -51,13 +55,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,16 +78,25 @@ import com.example.data.SoundCatalog
 import com.example.data.SoundCategory
 import com.example.data.SoundId
 import com.example.data.SoundPreset
+import com.example.data.YogaMood
+import com.example.data.YogaMusicCatalog
+import com.example.data.YogaTrackProfile
 import com.example.ui.MainUiState
 import com.example.ui.components.AmbientSoundIcon
 import com.example.ui.components.MiniVisualizerBars
+import com.example.ui.components.formatTimerPersian
 import com.example.ui.components.toPersianDigits
+import com.example.ui.components.yogaMusicExplorerItems
 
 @Composable
 fun SoundsScreen(
     uiState: MainUiState,
     bottomPadding: Dp,
     onSelectCategory: (SoundCategory) -> Unit,
+    onSelectYogaMood: (YogaMood) -> Unit,
+    onYogaSearchChange: (String) -> Unit,
+    onSelectYogaTrack: (YogaTrackProfile) -> Unit,
+    onRandomYogaTrack: () -> Unit,
     onToggleSound: (SoundId) -> Unit,
     onVolumeChange: (SoundId, Float) -> Unit,
     onToggleFavorite: (SoundId) -> Unit,
@@ -96,7 +116,7 @@ fun SoundsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            // App Title Header
+            // Header
             item(key = "header") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -133,7 +153,9 @@ fun SoundsScreen(
                                 height = 14.dp
                             )
                             Text(
-                                text = if (uiState.activeLayers.isEmpty()) "آماده"
+                                text = if (uiState.isPlaying && uiState.elapsedFreshSeconds > 0) {
+                                    formatTimerPersian(uiState.elapsedFreshSeconds)
+                                } else if (uiState.activeLayers.isEmpty()) "آماده"
                                 else "${uiState.activeLayers.size.toPersianDigits()} فعال",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -149,6 +171,7 @@ fun SoundsScreen(
                     isPlaying = uiState.isPlaying,
                     activeCount = uiState.activeLayers.size,
                     activePresetTitle = uiState.activePresetTitle,
+                    elapsedFreshSeconds = uiState.elapsedFreshSeconds,
                     onQuickPlay = onTogglePlayPause,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
@@ -209,7 +232,7 @@ fun SoundsScreen(
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 18.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             ) {
                                 Text(
                                     text = stringResource(category.labelRes),
@@ -224,7 +247,7 @@ fun SoundsScreen(
                 }
             }
 
-            // Stylish Sound Icon Grid
+            // Sound Cards Grid
             items(
                 items = soundRows,
                 key = { row -> row.joinToString("_") { it.id.key } }
@@ -237,8 +260,13 @@ fun SoundsScreen(
                 ) {
                     row.forEach { sound ->
                         val vol = uiState.activeLayers[sound.id]
+                        val customSubtitle = when (sound.id) {
+                            SoundId.YOGA_MUSIC -> YogaMusicCatalog.byId[uiState.selectedYogaTrackId]?.title ?: sound.subtitle
+                            else -> sound.subtitle
+                        }
                         SoundTileCard(
                             sound = sound,
+                            subtitleText = customSubtitle,
                             volume = vol,
                             isPlaying = uiState.isPlaying,
                             isFavorite = uiState.favoriteIds.contains(sound.id),
@@ -248,11 +276,112 @@ fun SoundsScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    // Fill empty grid slot evenly on trailing row
                     repeat(columnCount - row.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
+            }
+
+            if (uiState.selectedCategory == SoundCategory.MUSIC) {
+                yogaMusicExplorerItems(
+                    uiState = uiState,
+                    columnCount = columnCount,
+                    onSelectMood = onSelectYogaMood,
+                    onSearchChange = onYogaSearchChange,
+                    onSelectTrack = onSelectYogaTrack,
+                    onRandomTrack = onRandomYogaTrack
+                )
+            }
+
+            // Guardian Owl rectangular footer credit
+            item(key = "guardian_owl_footer") {
+                GuardianOwlFooterBox(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuardianOwlFooterBox(modifier: Modifier = Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    val context = LocalContext.current
+    val instagramUrl = stringResource(R.string.guardian_owl_instagram_url)
+    val openInstagram = {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(instagramUrl)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { openInstagram() }
+            .testTag("guardian_owl_footer")
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color(0xFF0F181E),
+                            Color(0xFF14222A),
+                            Color(0xFF0F181E)
+                        )
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Minimalist Guardian Owl crest mark
+                Canvas(modifier = Modifier.size(26.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val stroke = Stroke(width = w * 0.075f, cap = StrokeCap.Round)
+                    val head = Path().apply {
+                        moveTo(w * 0.22f, h * 0.22f)
+                        lineTo(w * 0.34f, h * 0.34f)
+                        lineTo(w * 0.66f, h * 0.34f)
+                        lineTo(w * 0.78f, h * 0.22f)
+                        cubicTo(w * 0.86f, h * 0.56f, w * 0.78f, h * 0.82f, w * 0.50f, h * 0.90f)
+                        cubicTo(w * 0.22f, h * 0.82f, w * 0.14f, h * 0.56f, w * 0.22f, h * 0.22f)
+                        close()
+                    }
+                    drawPath(head, color = accent.copy(alpha = 0.18f))
+                    drawPath(head, color = accent, style = stroke)
+                    // Eyes
+                    drawCircle(color = accent, radius = w * 0.075f, center = Offset(w * 0.38f, h * 0.52f))
+                    drawCircle(color = accent, radius = w * 0.075f, center = Offset(w * 0.62f, h * 0.52f))
+                    // Beak
+                    drawArc(
+                        color = accent,
+                        startAngle = 20f,
+                        sweepAngle = 140f,
+                        useCenter = false,
+                        topLeft = Offset(w * 0.44f, h * 0.58f),
+                        size = Size(w * 0.12f, h * 0.14f),
+                        style = stroke
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.guardian_owl_credit),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
@@ -263,6 +392,7 @@ private fun HeroSanctuaryCard(
     isPlaying: Boolean,
     activeCount: Int,
     activePresetTitle: String?,
+    elapsedFreshSeconds: Int,
     onQuickPlay: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -271,7 +401,7 @@ private fun HeroSanctuaryCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
         modifier = modifier
             .fillMaxWidth()
-            .height(176.dp)
+            .height(184.dp)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Image(
@@ -280,17 +410,12 @@ private fun HeroSanctuaryCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Soft cinematic dark gradient overlay for ultra-crisp text contrast
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(0xD90B1014),
-                                Color(0x880B1014),
-                                Color(0x400B1014)
-                            )
+                            colors = listOf(Color(0xDE0B1014), Color(0x900B1014), Color(0x450B1014))
                         )
                     )
             )
@@ -303,9 +428,36 @@ private fun HeroSanctuaryCard(
                     .padding(18.dp)
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0x550B1014),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AllInclusive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isPlaying) {
+                                    "تازه و بی‌تکرار • ${formatTimerPersian(elapsedFreshSeconds)}"
+                                } else {
+                                    stringResource(R.string.non_repeating_badge)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFE6F6F5)
+                            )
+                        }
+                    }
                     Text(
                         text = activePresetTitle ?: stringResource(R.string.hero_title),
                         style = MaterialTheme.typography.headlineSmall,
@@ -401,6 +553,7 @@ private fun QuickPresetChip(
 @Composable
 private fun SoundTileCard(
     sound: AmbientSound,
+    subtitleText: String,
     volume: Float?,
     isPlaying: Boolean,
     isFavorite: Boolean,
@@ -438,7 +591,6 @@ private fun SoundTileCard(
                 .fillMaxWidth()
                 .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 12.dp)
         ) {
-            // Top Row: stylish icon badge + favorite button
             Row(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -496,7 +648,7 @@ private fun SoundTileCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = sound.subtitle,
+                    text = subtitleText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -504,7 +656,6 @@ private fun SoundTileCard(
                 )
             }
 
-            // Smooth inline volume slider expands when active
             AnimatedVisibility(
                 visible = isActive,
                 enter = expandVertically() + fadeIn(),
